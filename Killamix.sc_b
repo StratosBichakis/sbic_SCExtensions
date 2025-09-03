@@ -1,0 +1,162 @@
+Killamix {
+	classvar <k, <>endless, <>value;
+	*initClass{
+
+		k = Environment.new;
+		k.know_(true);
+	}
+
+	*start{ | isEndless = true |
+		var initFunc = {
+			var klmx, klmx_gui;
+			var defaultStep = 0.25;
+			var holdTime = 0.5;
+			var klmxKnVals = Array.fill(9, {0})!16;
+			var klmxKnStep = Array.fill(9, {defaultStep})!16;
+			var klmxKnDefaultVals = Array.fill(9, {0})!16;
+			var lastClick = Array.fill(9, {0})!7;
+			var stepSpec = ControlSpec(2e-4, 1e1, \exponential);
+			var klmxAbletonDeltaFunc = { | devval |
+				if (devval > 64) { devval = 64 - devval };
+				devval
+			};
+
+			var knobFunc = { |delta, curVal, step|
+				var rawStep = klmxAbletonDeltaFunc.(delta);
+				var stepVal = rawStep  * step;
+				// var newVal = (curVal + stepVal).clip(0.0, 1.0);
+				var newVal = curVal + stepVal;
+				newVal;
+			};
+
+			var allHoldRoutinesArray = Array.fill(7, {|ch| Array.fill(9, { |i|
+				Routine.new(
+					{
+						holdTime.wait;
+						klmxKnStep[ch][i] = defaultStep;
+				}, 0);
+			});
+			});
+
+
+			var klmxInit = {
+				MKtl.all[\klmx].free;
+				klmx = MKtl(\klmx, "*killamix-mini");
+				klmx_gui = MKtlGUI(mktl: klmx);
+				this.endless = isEndless;
+				klmx.elAt(\kn, \all, \all).do{ | column, i |
+					column.do{ | page, ch |
+						page.do{ |kn|
+							kn.addAction({ | kn |
+								if(klmx.elAt(\enc_bt, i, ch).value > 0 ) {
+									var val;
+									var deltaClick = Main.elapsedTime - lastClick[i][ch];
+									lastClick[i][ch] = Main.elapsedTime;
+									if(deltaClick < holdTime){
+										allHoldRoutinesArray[i][ch].stop;
+									};
+
+									val = knobFunc.(
+										kn.deviceValue,
+										klmxKnStep[i][ch],
+										0.01
+									).clip(0,1);
+
+									kn.deviceValue = val*127;
+									klmxKnStep[i].put(ch, val);
+								}{
+									var val = knobFunc.(
+										kn.deviceValue,
+										klmxKnVals[i][ch],
+										stepSpec.map(klmxKnStep[i][ch])
+									);
+
+									if(endless.not){
+										val = val.clip(0, 1);
+									};
+									//if(type == bi){
+									//val = val.unibi}
+									klmxKnVals[i].put(ch, val);
+									if(endless){
+										kn.deviceValue = val.wrap(0, 1)*127;
+									}{
+										//if(type == bi)
+										kn.deviceValue = val*127;
+									};
+								}
+							})
+						}
+					}
+				};
+
+				klmx.elAt(\ch).action_({| elem |
+					{ klmx_gui.currentPage_(elem.index); }.defer;
+				});
+
+				klmx.elAt(\enc_bt, \all, \all).do { |column, i|
+					column.do{  | page , ch |
+						page.do{ | bt |
+							bt.addAction({ | self |
+								if ( self.deviceValue > 0 ) {
+									var deltaClick = Main.elapsedTime - lastClick[i][ch];
+									lastClick[i][ch] = Main.elapsedTime;
+									if(deltaClick < 0.25){ // double click
+										klmxKnVals[i][ch] = klmxKnDefaultVals[i][ch];
+									};
+									allHoldRoutinesArray[i][ch].reset;
+									allHoldRoutinesArray[i][ch].play;
+									klmx.elAt(\kn, i, ch).deviceValue = klmxKnStep[i][ch]*127;
+								} {
+									var val = klmxKnVals[i][ch];
+									allHoldRoutinesArray[i][ch].stop;
+									klmx.elAt(\kn, i, ch).deviceValue = val*127;
+								};
+							});
+
+
+						}
+					}
+				};
+
+				klmx;
+			};
+
+			k.putAll(
+				(
+					gui: klmx_gui,
+					mktl: nil,
+					step: klmxKnStep,
+					defaultValue: klmxKnDefaultVals,
+				)
+			);
+			k.mktl = klmxInit.value;
+			value = klmxKnVals;
+		};
+		initFunc.value;
+	}
+	// redirect everything to Killamix.k:
+	*doesNotUnderstand { |selector ... args|
+		^k.performList(selector, args)
+	}
+}
+
+
+//doubleClick resets value
+/*
+Killamix.start
+
+Killamix.vals
+
+(
+Killamix.mktl.elAt(\kn, \all, \all).do{ | column, i |
+	column.do{ | page, ch |
+		page.do{ | kn |
+			kn.deviceValue = kn.defaultValue*127;
+		}
+	}
+}
+)
+
+TODO:types-> \endless, \bi \uni
+create controller class with encoder and button collections
+*/
